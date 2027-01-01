@@ -1,7 +1,7 @@
 import streamlit as st, pandas as pd, os, hashlib, secrets, string, io
 from datetime import date, timedelta, datetime
 st.set_page_config(page_title="Edwa App",page_icon="🛒",layout="wide")
-SHOPS="shops.csv";PRODUCTS="products.csv";SALES="sales.csv";DEBTS="debts.csv";EXPENSES="expenses.csv";AUDIT="audit.csv";PAYMENTS_MADE="payments_made.csv";FEEDBACK="feedback.csv";PROOF="payment_proofs.csv";BROADCAST="broadcast.csv"
+SHOPS="shops.csv";PRODUCTS="products.csv";SALES="sales.csv";DEBTS="debts.csv";EXPENSES="expenses.csv";AUDIT="audit.csv";PAYMENTS_MADE="payments_made.csv";FEEDBACK="feedback.csv";PROOF="payment_proofs.csv";BROADCAST="broadcast.csv";SUPPLIERS="suppliers.csv";STAFF="staff.csv";ADJUST="adjustments.csv"
 SUPA=None
 try:
     from supabase import create_client
@@ -38,7 +38,7 @@ products=load(PRODUCTS,["shop_name","product_name","cost_price","selling_price",
 sales=load(SALES,["date","shop_name","product_name","quantity","amount","payment_type","customer_name"])
 debts=load(DEBTS,["date","shop_name","customer_name","customer_phone","product_name","amount_owed","amount_paid","balance"])
 expenses=load(EXPENSES,["date","shop_name","expense_name","amount"])
-st.title("🛒 EDWA APP Version 3.0");st.subheader("Shop Record Book for Ghana");st.write("No book. Know your sales, stock and debtors.");st.divider()
+st.title("🛒 EDWA APP Version 3.1");st.subheader("Shop Record Book for Ghana");st.write("No book. Know your sales, stock and debtors.");st.divider()
 if "admin_logged" not in st.session_state: st.session_state.admin_logged=False
 if "tries" not in st.session_state: st.session_state.tries=0
 if st.session_state.get("admin_logged"):
@@ -131,7 +131,7 @@ try:
 except SystemExit: raise
 except: pass
 my_products=products[products["shop_name"]==my];my_sales=sales[sales["shop_name"]==my];my_debts=debts[debts["shop_name"]==my];my_exp=expenses[expenses["shop_name"]==my]
-menu=st.selectbox("☰ Menu - Choose Option",["Home / Dashboard","Search Product","Add Product / Stock","Record Sale","Credit / Debtors","Record Expense","Profit Report","Transaction Summary","Customers","Low Stock","Payment Proof / Renew","Send Message to Admin","Download Reports","Change Password"],key="menu")
+menu=st.selectbox("☰ Menu - Choose Option",["Home / Dashboard","Search Product","Add Product / Stock","Record Sale","Credit / Debtors","Record Expense","Profit Report","Transaction Summary","Daily Weekly Monthly Report","Customer Receipt","Suppliers","Staff / Workers","Barcode Search","Stock Adjustment","Cash MoMo Cheque Summary","Top Selling Products","Customers","Low Stock","Payment Proof / Renew","Send Message to Admin","Download Reports","Change Password"],key="menu")
 st.sidebar.info("Pay MoMo: 024 696 3816\nWhatsApp: +233246963816")
 bdf=load(BROADCAST,["date","message"])
 if not bdf.empty: st.info("📢 Admin Announcement: "+str(bdf.iloc[-1]["message"]))
@@ -224,6 +224,51 @@ elif menu=="Transaction Summary":
     st.subheader("Expense Transactions");st.dataframe(my_exp,use_container_width=True)
     st.subheader("Debtor Transactions");st.dataframe(my_debts,use_container_width=True)
     st.subheader("Payments Made Transactions");st.dataframe(mypm,use_container_width=True)
+elif menu=="Daily Weekly Monthly Report":
+    st.header("Daily / Weekly / Monthly Report");period=st.selectbox("Period",["Today","Last 7 Days","Last 30 Days","All"],key="rep_period")
+    df=my_sales.copy()
+    if not df.empty and period!="All":
+        days={"Today":0,"Last 7 Days":7,"Last 30 Days":30}[period];df=df[pd.to_datetime(df["date"],errors="coerce")>=pd.Timestamp(date.today()-timedelta(days=days))]
+    st.metric("Sales GHc",f"{pd.to_numeric(df['amount'],errors='coerce').sum() if not df.empty else 0:,.2f}");st.dataframe(df,use_container_width=True)
+elif menu=="Customer Receipt":
+    st.header("Customer Receipt")
+    if my_sales.empty: st.info("No sale yet.")
+    else:
+        labels=(my_sales["date"]+" - "+my_sales["product_name"]+" - GHc "+my_sales["amount"]).tolist();sel=st.selectbox("Select Sale",labels,key="rec_sel");r=my_sales.iloc[labels.index(sel)]
+        receipt=f"{my}\nReceipt\nDate: {r['date']}\nProduct: {r['product_name']}\nQuantity: {r['quantity']}\nAmount: GHc {r['amount']}\nPayment: {r['payment_type']}\nCustomer: {r['customer_name']}\nThank you!"
+        st.text_area("Receipt",receipt,height=180);st.download_button("Download Receipt",receipt.encode(),"receipt.txt","text/plain")
+elif menu=="Suppliers":
+    st.header("Suppliers");name=st.text_input("Supplier Name",key="sup_name");phone=st.text_input("Supplier Phone",key="sup_phone");goods=st.text_input("Goods Supplied",key="sup_goods")
+    if st.button("Save Supplier",key="sup_btn"):
+        df=load(SUPPLIERS,["shop_name","supplier_name","phone","goods"]);df=pd.concat([df,pd.DataFrame([{"shop_name":my,"supplier_name":name,"phone":phone,"goods":goods}])],ignore_index=True);save(df,SUPPLIERS);st.success("Supplier saved")
+    df=load(SUPPLIERS,["shop_name","supplier_name","phone","goods"]);st.dataframe(df[df["shop_name"]==my],use_container_width=True)
+elif menu=="Staff / Workers":
+    st.header("Staff / Workers");name=st.text_input("Staff Name",key="staff_name");phone=st.text_input("Staff Phone",key="staff_phone");role=st.selectbox("Role",["Sales Person","Manager","Helper"],key="staff_role")
+    if st.button("Save Staff",key="staff_btn"):
+        df=load(STAFF,["shop_name","staff_name","phone","role"]);df=pd.concat([df,pd.DataFrame([{"shop_name":my,"staff_name":name,"phone":phone,"role":role}])],ignore_index=True);save(df,STAFF);st.success("Staff saved")
+    df=load(STAFF,["shop_name","staff_name","phone","role"]);st.dataframe(df[df["shop_name"]==my],use_container_width=True)
+elif menu=="Barcode Search":
+    st.header("Barcode / Product Code Search");code=st.text_input("Type barcode or product name",key="bar_code")
+    res=my_products[my_products.apply(lambda r:code.lower() in " ".join(r.astype(str)).lower(),axis=1)] if code else my_products
+    st.dataframe(res,use_container_width=True)
+elif menu=="Stock Adjustment":
+    st.header("Stock Adjustment - Damaged / Expired")
+    if my_products.empty: st.info("No product yet.")
+    else:
+        prod=st.selectbox("Product",my_products["product_name"].tolist(),key="adj_prod");qty=st.number_input("Quantity to Remove",min_value=1,step=1,key="adj_qty");reason=st.selectbox("Reason",["Damaged","Expired","Lost","Other"],key="adj_reason")
+        if st.button("Save Adjustment",key="adj_btn"):
+            allp=load(PRODUCTS,["shop_name","product_name","cost_price","selling_price","quantity"]);mask=(allp["shop_name"]==my)&(allp["product_name"]==prod);allp.loc[mask,"quantity"]=str(max(int(float(allp.loc[mask,"quantity"].iloc[0] or 0))-qty,0));save(allp,PRODUCTS)
+            df=load(ADJUST,["date","shop_name","product_name","quantity","reason"]);df=pd.concat([df,pd.DataFrame([{"date":str(date.today()),"shop_name":my,"product_name":prod,"quantity":qty,"reason":reason}])],ignore_index=True);save(df,ADJUST);st.success("Stock adjusted")
+    df=load(ADJUST,["date","shop_name","product_name","quantity","reason"]);st.dataframe(df[df["shop_name"]==my],use_container_width=True)
+elif menu=="Cash MoMo Cheque Summary":
+    st.header("Cash / MoMo / Cheque Summary")
+    if not my_sales.empty:
+        g=my_sales.copy();g["amount_num"]=pd.to_numeric(g["amount"],errors="coerce");st.dataframe(g.groupby("payment_type")["amount_num"].sum().reset_index(),use_container_width=True)
+    st.dataframe(my_sales,use_container_width=True)
+elif menu=="Top Selling Products":
+    st.header("Top Selling Products")
+    if not my_sales.empty:
+        g=my_sales.copy();g["amount_num"]=pd.to_numeric(g["amount"],errors="coerce");g["qty_num"]=pd.to_numeric(g["quantity"],errors="coerce");st.dataframe(g.groupby("product_name")[["qty_num","amount_num"]].sum().sort_values("amount_num",ascending=False).reset_index(),use_container_width=True)
 elif menu=="Customers":
     st.header("Customers / Debtors List");st.dataframe(my_debts,use_container_width=True)
 elif menu=="Payment Proof / Renew":
@@ -245,4 +290,3 @@ elif menu=="Change Password":
         if row["owner_password"]!=hp(old,ph): st.error("Old password wrong")
         elif not strong(new): st.error("Too weak. Example Edwa2026")
         elif new!=con: st.error("Passwords do not match")
-        else: shops.loc[shops["shop_name"]==my,"owner_password"]=hp(new,ph);save(shops,SHOPS);st.success("Password changed")
