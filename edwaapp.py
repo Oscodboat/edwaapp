@@ -38,7 +38,7 @@ products=load(PRODUCTS,["shop_name","product_name","cost_price","selling_price",
 sales=load(SALES,["date","shop_name","product_name","quantity","amount","payment_type","customer_name"])
 debts=load(DEBTS,["date","shop_name","customer_name","customer_phone","product_name","amount_owed","amount_paid","balance"])
 expenses=load(EXPENSES,["date","shop_name","expense_name","amount"])
-st.title("🛒 EDWA APP Version 2.3");st.subheader("Shop Record Book for Ghana");st.write("No book. Know your sales, stock and debtors.");st.divider()
+st.title("🛒 EDWA APP Version 2.4");st.subheader("Shop Record Book for Ghana");st.write("No book. Know your sales, stock and debtors.");st.divider()
 if "admin_logged" not in st.session_state: st.session_state.admin_logged=False
 if "tries" not in st.session_state: st.session_state.tries=0
 if st.query_params.get("admin")=="1":
@@ -80,7 +80,7 @@ if st.query_params.get("admin")=="1":
     st.stop()
 if "logged_shop" not in st.session_state: st.session_state.logged_shop=""
 if st.session_state.logged_shop=="":
-    tab1,tab2=st.tabs(["Shop Login","Create Shop"])
+    tab1,tab2,tab3=st.tabs(["Shop Login","Create Shop","Admin Login"])
     with tab1:
         st.header("Shop Login");lp=st.text_input("Owner Phone Number",key="login_phone");lw=st.text_input("Owner Password",type="password",key="login_pass")
         if st.button("Login",key="login_btn"):
@@ -103,6 +103,15 @@ if st.session_state.logged_shop=="":
             else:
                 shops=pd.concat([shops,pd.DataFrame([{"shop_name":sn,"owner_name":on,"owner_phone":op,"owner_password":hp(pw,op),"recovery_code":"","expiry_date":ex}])],ignore_index=True);save(shops,SHOPS);audit(sn,"Create Shop",op)
                 st.success(f"Shop created. Trial ends {ex}. Go to Shop Login.")
+    with tab3:
+        st.header("Admin Login");ap2=st.text_input("Admin Password",type="password",key="admin_tab_pass")
+        if st.button("Login as Admin",key="admin_tab_btn"):
+            admin_pw="edwa2026"
+            try:
+                if "ADMIN_PASSWORD" in st.secrets: admin_pw=str(st.secrets["ADMIN_PASSWORD"])
+            except Exception: pass
+            if ap2==admin_pw: st.session_state.admin_logged=True;st.query_params["admin"]="1";st.rerun()
+            else: st.error("Wrong admin password")
     st.sidebar.info("Free Trial: 3 Days\nAfter trial: GHc 50 / month\nPay MoMo: 024 696 3816\nWhatsApp: +233246963816");st.stop()
 my=st.session_state.logged_shop;row=shops[shops["shop_name"]==my].iloc[0]
 st.sidebar.success(f"Shop: {my}");st.sidebar.write(f"Owner: {row['owner_name']}");st.sidebar.write(f"Expiry: {row['expiry_date']}")
