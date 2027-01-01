@@ -1,7 +1,7 @@
 import streamlit as st, pandas as pd, os, hashlib, secrets, string, io
 from datetime import date, timedelta, datetime
 st.set_page_config(page_title="Edwa App",page_icon="🛒",layout="wide")
-SHOPS="shops.csv";PRODUCTS="products.csv";SALES="sales.csv";DEBTS="debts.csv";EXPENSES="expenses.csv";AUDIT="audit.csv";PAYMENTS_MADE="payments_made.csv";FEEDBACK="feedback.csv";PROOF="payment_proofs.csv";BROADCAST="broadcast.csv";SUPPLIERS="suppliers.csv";STAFF="staff.csv";ADJUST="adjustments.csv"
+SHOPS="shops.csv";PRODUCTS="products.csv";SALES="sales.csv";DEBTS="debts.csv";EXPENSES="expenses.csv";AUDIT="audit.csv";PAYMENTS_MADE="payments_made.csv";FEEDBACK="feedback.csv";PROOF="payment_proofs.csv";BROADCAST="broadcast.csv";SUPPLIERS="suppliers.csv";STAFF="staff.csv";ADJUST="adjustments.csv";CLOSING="closing.csv";EXPIRY="expiry.csv"
 SUPA=None
 try:
     from supabase import create_client
@@ -38,7 +38,7 @@ products=load(PRODUCTS,["shop_name","product_name","cost_price","selling_price",
 sales=load(SALES,["date","shop_name","product_name","quantity","amount","payment_type","customer_name"])
 debts=load(DEBTS,["date","shop_name","customer_name","customer_phone","product_name","amount_owed","amount_paid","balance"])
 expenses=load(EXPENSES,["date","shop_name","expense_name","amount"])
-st.title("🛒 EDWA APP Version 3.3");st.subheader("Shop Record Book for Ghana");st.write("No book. Know your sales, stock and debtors.");st.divider()
+st.title("🛒 EDWA APP Version 3.4");st.subheader("Shop Record Book for Ghana");st.write("No book. Know your sales, stock and debtors.");st.divider()
 if "admin_logged" not in st.session_state: st.session_state.admin_logged=False
 if "tries" not in st.session_state: st.session_state.tries=0
 if st.session_state.get("admin_logged"):
@@ -131,7 +131,7 @@ try:
 except SystemExit: raise
 except: pass
 my_products=products[products["shop_name"]==my];my_sales=sales[sales["shop_name"]==my];my_debts=debts[debts["shop_name"]==my];my_exp=expenses[expenses["shop_name"]==my]
-menu=st.selectbox("☰ Menu - Choose Option",["Home / Dashboard","Search Product","Add Product / Stock","Record Sale","Credit / Debtors","Record Expense","Profit Report","Transaction Summary","Daily Weekly Monthly Report","Customer Receipt","Suppliers","Staff / Workers","Barcode Search","Stock Adjustment","Cash MoMo Cheque Summary","Top Selling Products","Customers","Low Stock","Payment Proof / Renew","Send Message to Admin","Download Reports","Change Password"],key="menu")
+menu=st.selectbox("☰ Menu - Choose Option",["Home / Dashboard","Search Product","Add Product / Stock","Record Sale","Credit / Debtors","Record Expense","Profit Report","Transaction Summary","Daily Weekly Monthly Report","Customer Receipt","Suppliers","Staff / Workers","Barcode Search","Stock Adjustment","Cash MoMo Cheque Summary","Top Selling Products","Edit Delete Product","Edit Delete Sale","Product Expiry Dates","Reorder Alert","Customer Totals","Daily Cash Closing","Profit Per Product","Customers","Low Stock","Payment Proof / Renew","Send Message to Admin","Download Reports","Change Password"],key="menu")
 st.sidebar.info("Pay MoMo: 024 696 3816\nWhatsApp: +233246963816")
 bdf=load(BROADCAST,["date","message"])
 if not bdf.empty: st.info("📢 Admin Announcement: "+str(bdf.iloc[-1]["message"]))
@@ -243,7 +243,7 @@ elif menu=="Customer Receipt":
     else:
         labels=(my_sales["date"]+" - "+my_sales["product_name"]+" - GHc "+my_sales["amount"]).tolist();sel=st.selectbox("Select Sale",labels,key="rec_sel");r=my_sales.iloc[labels.index(sel)]
         receipt=f"{my}\nReceipt\nDate: {r['date']}\nProduct: {r['product_name']}\nQuantity: {r['quantity']}\nAmount: GHc {r['amount']}\nPayment: {r['payment_type']}\nCustomer: {r['customer_name']}\nThank you!"
-        st.text_area("Receipt",receipt,height=180);st.download_button("Download Receipt",receipt.encode(),"receipt.txt","text/plain")
+        st.text_area("Receipt",receipt,height=180);st.download_button("Download Receipt",receipt.encode(),"receipt.txt","text/plain");st.markdown(f"[Send Receipt on WhatsApp](https://wa.me/?text={receipt.replace(chr(10),'%0A').replace(' ','%20')})")
 elif menu=="Suppliers":
     st.header("Suppliers / Goods Supplied");name=st.text_input("Supplier Name",key="sup_name");phone=st.text_input("Supplier Phone",key="sup_phone");goods=st.text_input("Goods Supplied e.g. Milo 400g",key="sup_goods")
     qty=st.number_input("Quantity Supplied",min_value=0.0,step=1.0,key="sup_qty");unit=st.number_input("Supply Unit Price GHc",min_value=0.0,step=0.5,key="sup_unit");total=qty*unit;st.metric("Total Amount GHc",f"{total:,.2f}")
@@ -287,6 +287,50 @@ elif menu=="Top Selling Products":
     st.header("Top Selling Products")
     if not my_sales.empty:
         g=my_sales.copy();g["amount_num"]=pd.to_numeric(g["amount"],errors="coerce");g["qty_num"]=pd.to_numeric(g["quantity"],errors="coerce");st.dataframe(g.groupby("product_name")[["qty_num","amount_num"]].sum().sort_values("amount_num",ascending=False).reset_index(),use_container_width=True)
+elif menu=="Edit Delete Product":
+    st.header("Edit / Delete Product")
+    if my_products.empty: st.info("No product yet.")
+    else:
+        pn=st.selectbox("Select Product",my_products["product_name"].tolist(),key="ed_prod");r=my_products[my_products["product_name"]==pn].iloc[0]
+        cost=st.number_input("Cost Price GHc",min_value=0.0,value=float(r["cost_price"] or 0),key="ed_cost");sell=st.number_input("Selling Price GHc",min_value=0.0,value=float(r["selling_price"] or 0),key="ed_sell");qty=st.number_input("Quantity",min_value=0.0,value=float(r["quantity"] or 0),key="ed_qty")
+        if st.button("Save Changes",key="ed_btn"):
+            allp=load(PRODUCTS,["shop_name","product_name","cost_price","selling_price","quantity"]);m=(allp["shop_name"]==my)&(allp["product_name"]==pn);allp.loc[m,["cost_price","selling_price","quantity"]]=[cost,sell,qty];save(allp,PRODUCTS);st.success("Product updated")
+        if st.button("Delete Product",key="del_prod_btn"):
+            allp=load(PRODUCTS,["shop_name","product_name","cost_price","selling_price","quantity"]);allp=allp[~((allp["shop_name"]==my)&(allp["product_name"]==pn))];save(allp,PRODUCTS);st.success("Product deleted")
+elif menu=="Edit Delete Sale":
+    st.header("Delete Sale - Correct Mistake");st.dataframe(my_sales,use_container_width=True)
+    if not my_sales.empty:
+        labels=(my_sales["date"]+" - "+my_sales["product_name"]+" - GHc "+my_sales["amount"]).tolist();sel=st.selectbox("Select Sale to Delete",labels,key="del_sale_sel")
+        if st.button("Delete This Sale",key="del_sale_btn"):
+            alls=load(SALES,list(my_sales.columns));idx=my_sales.index[labels.index(sel)];alls=alls.drop(index=idx);save(alls,SALES);st.success("Sale deleted. Note: stock not returned automatically, adjust stock if needed.")
+elif menu=="Product Expiry Dates":
+    st.header("Product Expiry Dates");pn=st.text_input("Product Name",key="exp_prod");ed=st.date_input("Expiry Date",key="exp_date");qty=st.number_input("Quantity",min_value=0,step=1,key="exp_qty")
+    if st.button("Save Expiry",key="exp_btn"):
+        df=load(EXPIRY,["shop_name","product_name","expiry_date","quantity"]);df=pd.concat([df,pd.DataFrame([{"shop_name":my,"product_name":pn,"expiry_date":str(ed),"quantity":qty}])],ignore_index=True);save(df,EXPIRY);st.success("Expiry saved")
+    df=load(EXPIRY,["shop_name","product_name","expiry_date","quantity"]);mine=df[df["shop_name"]==my] if not df.empty else df;st.dataframe(mine,use_container_width=True)
+    if not mine.empty:
+        soon=mine[pd.to_datetime(mine["expiry_date"],errors="coerce")<=pd.Timestamp(date.today()+timedelta(days=30))]
+        if not soon.empty: st.warning("Expiring within 30 days:");st.dataframe(soon,use_container_width=True)
+elif menu=="Reorder Alert":
+    st.header("Reorder Alert");level=st.number_input("Alert when stock is at or below",min_value=0,value=5,step=1,key="reorder_level")
+    low=my_products[pd.to_numeric(my_products["quantity"],errors="coerce")<=level] if not my_products.empty else my_products
+    st.dataframe(low,use_container_width=True)
+elif menu=="Customer Totals":
+    st.header("Customer Totals")
+    if not my_sales.empty and "customer_name" in my_sales:
+        g=my_sales[my_sales["customer_name"]!=""].copy();g["amount_num"]=pd.to_numeric(g["amount"],errors="coerce");st.dataframe(g.groupby("customer_name")["amount_num"].agg(["count","sum"]).reset_index(),use_container_width=True)
+    st.dataframe(my_debts,use_container_width=True)
+elif menu=="Daily Cash Closing":
+    st.header("Daily Cash Closing");today=my_sales[my_sales["date"]==str(date.today())] if not my_sales.empty else my_sales
+    expected=pd.to_numeric(today["amount"],errors="coerce").sum() if not today.empty else 0;st.metric("Expected Sales Today GHc",f"{expected:,.2f}")
+    counted=st.number_input("Cash Counted GHc",min_value=0.0,step=1.0,key="close_counted");st.metric("Difference GHc",f"{counted-expected:,.2f}")
+    if st.button("Save Closing",key="close_btn"):
+        df=load(CLOSING,["date","shop_name","expected","counted","difference"]);df=pd.concat([df,pd.DataFrame([{"date":str(date.today()),"shop_name":my,"expected":expected,"counted":counted,"difference":counted-expected}])],ignore_index=True);save(df,CLOSING);st.success("Closing saved")
+    df=load(CLOSING,["date","shop_name","expected","counted","difference"]);st.dataframe(df[df["shop_name"]==my],use_container_width=True)
+elif menu=="Profit Per Product":
+    st.header("Profit Per Product")
+    if not my_products.empty:
+        df=my_products.copy();df["profit_per_unit"]=pd.to_numeric(df["selling_price"],errors="coerce")-pd.to_numeric(df["cost_price"],errors="coerce");df["stock_profit"]=df["profit_per_unit"]*pd.to_numeric(df["quantity"],errors="coerce");st.dataframe(df,use_container_width=True)
 elif menu=="Customers":
     st.header("Customers / Debtors List");st.dataframe(my_debts,use_container_width=True)
 elif menu=="Payment Proof / Renew":
