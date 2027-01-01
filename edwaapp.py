@@ -38,10 +38,10 @@ products=load(PRODUCTS,["shop_name","product_name","cost_price","selling_price",
 sales=load(SALES,["date","shop_name","product_name","quantity","amount","payment_type","customer_name"])
 debts=load(DEBTS,["date","shop_name","customer_name","customer_phone","product_name","amount_owed","amount_paid","balance"])
 expenses=load(EXPENSES,["date","shop_name","expense_name","amount"])
-st.title("🛒 EDWA APP Version 2.7");st.subheader("Shop Record Book for Ghana");st.write("No book. Know your sales, stock and debtors.");st.divider()
+st.title("🛒 EDWA APP Version 2.8");st.subheader("Shop Record Book for Ghana");st.write("No book. Know your sales, stock and debtors.");st.divider()
 if "admin_logged" not in st.session_state: st.session_state.admin_logged=False
 if "tries" not in st.session_state: st.session_state.tries=0
-if st.query_params.get("admin")=="1":
+if st.query_params.get("admin")=="1" or st.session_state.get("admin_logged"):
     st.header("🔐 Edwa Admin Panel")
     if not st.session_state.admin_logged:
         ap=st.text_input("Enter Admin Password",type="password",key="admin_pass")
@@ -64,7 +64,7 @@ if st.query_params.get("admin")=="1":
         st.subheader("Payments Made (All Shops)");pm=load(PAYMENTS_MADE,["date","shop_name","person_name","person_phone","reason","amount","payment_method","cheque_number","transaction_id"]);st.dataframe(pm.tail(20),use_container_width=True)
         st.subheader("Audit Log");au=load(AUDIT,["datetime","shop_name","action","details"]);st.dataframe(au.tail(50),use_container_width=True)
         st.subheader("Expired / Active Shops");st.dataframe(shops[["shop_name","owner_name","owner_phone","expiry_date"]],use_container_width=True)
-        if st.button("Logout",key="admin_out"): st.session_state.admin_logged=False;st.rerun()
+        if st.button("Logout",key="admin_out"): st.session_state.admin_logged=False;st.query_params.clear();st.rerun()
         st.dataframe(shops.drop(columns=["owner_password","recovery_code"]),use_container_width=True)
         if not shops.empty:
             s=st.selectbox("Select Shop",shops["shop_name"].tolist(),key="admin_shop")
@@ -120,7 +120,7 @@ if st.session_state.logged_shop=="":
             try:
                 if "ADMIN_PASSWORD" in st.secrets: admin_pw=str(st.secrets["ADMIN_PASSWORD"])
             except Exception: pass
-            if ap2==admin_pw: st.session_state.admin_logged=True;st.query_params["admin"]="1";st.rerun()
+            if ap2==admin_pw: st.session_state.admin_logged=True;st.rerun()
             else: st.error("Wrong admin password")
     st.sidebar.info("Free Trial: 3 Days\nAfter trial: GHc 50 / month\nPay MoMo: 024 696 3816\nWhatsApp: +233246963816");st.stop()
 my=st.session_state.logged_shop;row=shops[shops["shop_name"]==my].iloc[0]
