@@ -38,7 +38,7 @@ products=load(PRODUCTS,["shop_name","product_name","cost_price","selling_price",
 sales=load(SALES,["date","shop_name","product_name","quantity","amount","payment_type","customer_name"])
 debts=load(DEBTS,["date","shop_name","customer_name","customer_phone","product_name","amount_owed","amount_paid","balance"])
 expenses=load(EXPENSES,["date","shop_name","expense_name","amount"])
-st.title("🛒 EDWA APP Version 3.2");st.subheader("Shop Record Book for Ghana");st.write("No book. Know your sales, stock and debtors.");st.divider()
+st.title("🛒 EDWA APP Version 3.3");st.subheader("Shop Record Book for Ghana");st.write("No book. Know your sales, stock and debtors.");st.divider()
 if "admin_logged" not in st.session_state: st.session_state.admin_logged=False
 if "tries" not in st.session_state: st.session_state.tries=0
 if st.session_state.get("admin_logged"):
@@ -160,21 +160,28 @@ elif menu=="Record Sale":
     st.header("Record Sale")
     if my_products.empty: st.warning("Add product first")
     else:
+        sdate=st.date_input("Date",value=date.today(),key="sale_date");st.write(f"Time: {datetime.now().strftime('%H:%M')} | Shop: {my}")
         pn=st.selectbox("Select Product",my_products["product_name"].tolist(),key="sale_prod");prow=my_products[my_products["product_name"]==pn].iloc[0]
-        st.write(f"Selling Price: GHc {prow['selling_price']} | Stock left: {prow['quantity']}")
-        qty=st.number_input("Quantity Sold",min_value=1,step=1,key="sale_qty");amt=float(prow["selling_price"] or 0)*qty;st.write(f"Total: GHc {amt:,.2f}")
-        pay=st.selectbox("Payment Type",["Cash","MoMo","Credit"],key="sale_pay");cust=st.text_input("Customer Name (for credit)",key="sale_cust");cphone=st.text_input("Customer Phone (for credit)",key="sale_phone")
+        unit=st.number_input("Selling Price GHc",min_value=0.0,step=0.5,value=float(prow["selling_price"] or 0),key="sale_unit");st.write(f"Stock left: {prow['quantity']}")
+        qty=st.number_input("Quantity Sold",min_value=1,step=1,key="sale_qty");discount=st.number_input("Discount GHc",min_value=0.0,step=0.5,key="sale_disc");amt=max(unit*qty-discount,0);st.metric("Total Amount GHc",f"{amt:,.2f}")
+        pay=st.selectbox("Payment Type",["Cash","MoMo","Cheque","Bank","Credit","Part Payment"],key="sale_pay")
+        paid=st.number_input("Amount Paid GHc",min_value=0.0,step=1.0,value=float(amt),key="sale_paid");change=max(paid-amt,0);balance=max(amt-paid,0)
+        st.write(f"Change to Give: GHc {change:,.2f} | Balance Owing: GHc {balance:,.2f}")
+        txn=st.text_input("MoMo Transaction ID",key="sale_txn") if pay=="MoMo" else "";chq=st.text_input("Cheque Number",key="sale_chq") if pay=="Cheque" else ""
+        cust=st.text_input("Customer Name",key="sale_cust");cphone=st.text_input("Customer Phone",key="sale_phone");soldby=st.text_input("Sold By",key="sale_by")
         if st.button("Save Sale",key="sale_btn"):
             if qty>float(prow["quantity"] or 0): st.error("Not enough stock")
-            elif pay=="Credit" and cust=="": st.error("Type customer name for credit")
+            elif pay in ["Credit","Part Payment"] and not cust: st.error("Type customer name for credit/part payment")
+            elif pay=="MoMo" and not txn: st.error("Type MoMo transaction ID")
+            elif pay=="Cheque" and not chq: st.error("Type cheque number")
             else:
-                alls=load(SALES,["date","shop_name","product_name","quantity","amount","payment_type","customer_name"])
-                alls=pd.concat([alls,pd.DataFrame([{"date":str(date.today()),"shop_name":my,"product_name":pn,"quantity":qty,"amount":amt,"payment_type":pay,"customer_name":cust}])],ignore_index=True);save(alls,SALES)
+                cols=["date","shop_name","product_name","quantity","amount","payment_type","customer_name","customer_phone","unit_price","discount","amount_paid","balance","cheque_number","transaction_id","sold_by"]
+                alls=load(SALES,cols);alls=pd.concat([alls,pd.DataFrame([{"date":str(sdate),"shop_name":my,"product_name":pn,"quantity":qty,"amount":amt,"payment_type":pay,"customer_name":cust,"customer_phone":cphone,"unit_price":unit,"discount":discount,"amount_paid":paid,"balance":balance,"cheque_number":chq,"transaction_id":txn,"sold_by":soldby}])],ignore_index=True);save(alls,SALES)
                 allp=load(PRODUCTS,["shop_name","product_name","cost_price","selling_price","quantity"]);mask=(allp["shop_name"]==my)&(allp["product_name"]==pn);allp.loc[mask,"quantity"]=float(prow["quantity"])-qty;save(allp,PRODUCTS)
-                if pay=="Credit":
-                    alld=load(DEBTS,["date","shop_name","customer_name","customer_phone","product_name","amount_owed","amount_paid","balance"])
-                    alld=pd.concat([alld,pd.DataFrame([{"date":str(date.today()),"shop_name":my,"customer_name":cust,"customer_phone":cphone,"product_name":pn,"amount_owed":amt,"amount_paid":0,"balance":amt}])],ignore_index=True);save(alld,DEBTS)
-                audit(my,"Record Sale",f"{pn} GHc {amt} {pay}");st.success(f"Sale saved GHc {amt:,.2f}")
+                if balance>0:
+                    dcols=["date","shop_name","customer_name","customer_phone","product_name","amount_owed","amount_paid","balance","payment_method","cheque_number","transaction_id"]
+                    alld=load(DEBTS,dcols);alld=pd.concat([alld,pd.DataFrame([{"date":str(sdate),"shop_name":my,"customer_name":cust,"customer_phone":cphone,"product_name":pn,"amount_owed":amt,"amount_paid":paid,"balance":balance,"payment_method":pay,"cheque_number":chq,"transaction_id":txn}])],ignore_index=True);save(alld,DEBTS)
+                audit(my,"Record Sale",f"{pn} GHc {amt} {pay}");st.success(f"Sale saved {sdate} GHc {amt:,.2f}. Change GHc {change:,.2f}, Balance GHc {balance:,.2f}")
 elif menu=="Credit / Debtors":
     st.header("Credit / Debtors - Who Owes You")
     owing=my_debts[pd.to_numeric(my_debts["balance"],errors="coerce")>0] if not my_debts.empty else my_debts
