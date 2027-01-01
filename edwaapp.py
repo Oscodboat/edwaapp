@@ -38,7 +38,7 @@ products=load(PRODUCTS,["shop_name","product_name","cost_price","selling_price",
 sales=load(SALES,["date","shop_name","product_name","quantity","amount","payment_type","customer_name"])
 debts=load(DEBTS,["date","shop_name","customer_name","customer_phone","product_name","amount_owed","amount_paid","balance"])
 expenses=load(EXPENSES,["date","shop_name","expense_name","amount"])
-st.title("🛒 EDWA APP Version 3.1");st.subheader("Shop Record Book for Ghana");st.write("No book. Know your sales, stock and debtors.");st.divider()
+st.title("🛒 EDWA APP Version 3.2");st.subheader("Shop Record Book for Ghana");st.write("No book. Know your sales, stock and debtors.");st.divider()
 if "admin_logged" not in st.session_state: st.session_state.admin_logged=False
 if "tries" not in st.session_state: st.session_state.tries=0
 if st.session_state.get("admin_logged"):
@@ -238,10 +238,21 @@ elif menu=="Customer Receipt":
         receipt=f"{my}\nReceipt\nDate: {r['date']}\nProduct: {r['product_name']}\nQuantity: {r['quantity']}\nAmount: GHc {r['amount']}\nPayment: {r['payment_type']}\nCustomer: {r['customer_name']}\nThank you!"
         st.text_area("Receipt",receipt,height=180);st.download_button("Download Receipt",receipt.encode(),"receipt.txt","text/plain")
 elif menu=="Suppliers":
-    st.header("Suppliers");name=st.text_input("Supplier Name",key="sup_name");phone=st.text_input("Supplier Phone",key="sup_phone");goods=st.text_input("Goods Supplied",key="sup_goods")
-    if st.button("Save Supplier",key="sup_btn"):
-        df=load(SUPPLIERS,["shop_name","supplier_name","phone","goods"]);df=pd.concat([df,pd.DataFrame([{"shop_name":my,"supplier_name":name,"phone":phone,"goods":goods}])],ignore_index=True);save(df,SUPPLIERS);st.success("Supplier saved")
-    df=load(SUPPLIERS,["shop_name","supplier_name","phone","goods"]);st.dataframe(df[df["shop_name"]==my],use_container_width=True)
+    st.header("Suppliers / Goods Supplied");name=st.text_input("Supplier Name",key="sup_name");phone=st.text_input("Supplier Phone",key="sup_phone");goods=st.text_input("Goods Supplied e.g. Milo 400g",key="sup_goods")
+    qty=st.number_input("Quantity Supplied",min_value=0.0,step=1.0,key="sup_qty");unit=st.number_input("Supply Unit Price GHc",min_value=0.0,step=0.5,key="sup_unit");total=qty*unit;st.metric("Total Amount GHc",f"{total:,.2f}")
+    method=st.selectbox("Payment Method",["Cash","MoMo","Cheque","Bank","Credit - Not Paid Yet","Part Payment"],key="sup_method")
+    paid=st.number_input("Amount Paid GHc",min_value=0.0,step=1.0,key="sup_paid");balance=max(total-paid,0);st.metric("Balance Owing Supplier GHc",f"{balance:,.2f}")
+    chq=st.text_input("Cheque Number",key="sup_chq") if method=="Cheque" else "";txn=st.text_input("MoMo Transaction ID",key="sup_txn") if method=="MoMo" else ""
+    cols=["date","shop_name","supplier_name","phone","goods","quantity","unit_price","total","payment_method","amount_paid","balance","cheque_number","transaction_id"]
+    if st.button("Save Supplier Supply",key="sup_btn"):
+        if not name or not goods: st.error("Type supplier name and goods")
+        elif method=="Cheque" and not chq: st.error("Type cheque number")
+        elif method=="MoMo" and not txn: st.error("Type MoMo transaction ID")
+        else:
+            df=load(SUPPLIERS,cols);df=pd.concat([df,pd.DataFrame([{"date":str(date.today()),"shop_name":my,"supplier_name":name,"phone":phone,"goods":goods,"quantity":qty,"unit_price":unit,"total":total,"payment_method":method,"amount_paid":paid,"balance":balance,"cheque_number":chq,"transaction_id":txn}])],ignore_index=True);save(df,SUPPLIERS);st.success(f"Saved. Total GHc {total:,.2f}, Balance GHc {balance:,.2f}")
+    df=load(SUPPLIERS,cols);mine=df[df["shop_name"]==my] if not df.empty else df
+    if not mine.empty: st.metric("Total Owing Suppliers GHc",f"{pd.to_numeric(mine['balance'],errors='coerce').sum():,.2f}")
+    st.dataframe(mine,use_container_width=True)
 elif menu=="Staff / Workers":
     st.header("Staff / Workers");name=st.text_input("Staff Name",key="staff_name");phone=st.text_input("Staff Phone",key="staff_phone");role=st.selectbox("Role",["Sales Person","Manager","Helper"],key="staff_role")
     if st.button("Save Staff",key="staff_btn"):
@@ -290,3 +301,4 @@ elif menu=="Change Password":
         if row["owner_password"]!=hp(old,ph): st.error("Old password wrong")
         elif not strong(new): st.error("Too weak. Example Edwa2026")
         elif new!=con: st.error("Passwords do not match")
+        else: shops.loc[shops["shop_name"]==my,"owner_password"]=hp(new,ph);save(shops,SHOPS);st.success("Password changed")
