@@ -38,7 +38,7 @@ products=load(PRODUCTS,["shop_name","product_name","cost_price","selling_price",
 sales=load(SALES,["date","shop_name","product_name","quantity","amount","payment_type","customer_name"])
 debts=load(DEBTS,["date","shop_name","customer_name","customer_phone","product_name","amount_owed","amount_paid","balance"])
 expenses=load(EXPENSES,["date","shop_name","expense_name","amount"])
-st.title("🛒 EDWA APP Version 2.9");st.subheader("Shop Record Book for Ghana");st.write("No book. Know your sales, stock and debtors.");st.divider()
+st.title("🛒 EDWA APP Version 3.0");st.subheader("Shop Record Book for Ghana");st.write("No book. Know your sales, stock and debtors.");st.divider()
 if "admin_logged" not in st.session_state: st.session_state.admin_logged=False
 if "tries" not in st.session_state: st.session_state.tries=0
 if st.session_state.get("admin_logged"):
@@ -131,7 +131,7 @@ try:
 except SystemExit: raise
 except: pass
 my_products=products[products["shop_name"]==my];my_sales=sales[sales["shop_name"]==my];my_debts=debts[debts["shop_name"]==my];my_exp=expenses[expenses["shop_name"]==my]
-menu=st.selectbox("☰ Menu - Choose Option",["Home / Dashboard","Search Product","Add Product / Stock","Record Sale","Credit / Debtors","Record Expense","Profit Report","Customers","Low Stock","Payment Proof / Renew","Send Message to Admin","Download Reports","Change Password"],key="menu")
+menu=st.selectbox("☰ Menu - Choose Option",["Home / Dashboard","Search Product","Add Product / Stock","Record Sale","Credit / Debtors","Record Expense","Profit Report","Transaction Summary","Customers","Low Stock","Payment Proof / Renew","Send Message to Admin","Download Reports","Change Password"],key="menu")
 st.sidebar.info("Pay MoMo: 024 696 3816\nWhatsApp: +233246963816")
 bdf=load(BROADCAST,["date","message"])
 if not bdf.empty: st.info("📢 Admin Announcement: "+str(bdf.iloc[-1]["message"]))
@@ -211,6 +211,19 @@ elif menu=="Search Product":
     st.dataframe(res,use_container_width=True)
 elif menu=="Profit Report":
     st.header("Profit Report");st.metric("Total Sales GHc",f"{pd.to_numeric(my_sales['amount'],errors='coerce').sum():,.2f}");st.metric("Total Expenses GHc",f"{pd.to_numeric(my_exp['amount'],errors='coerce').sum():,.2f}");st.metric("Profit GHc",f"{pd.to_numeric(my_sales['amount'],errors='coerce').sum()-pd.to_numeric(my_exp['amount'],errors='coerce').sum():,.2f}");st.dataframe(my_sales,use_container_width=True)
+elif menu=="Transaction Summary":
+    st.header("Transaction Summary")
+    tsales=pd.to_numeric(my_sales["amount"],errors="coerce").sum() if not my_sales.empty else 0
+    texp=pd.to_numeric(my_exp["amount"],errors="coerce").sum() if not my_exp.empty else 0
+    tdebt=pd.to_numeric(my_debts["balance"],errors="coerce").sum() if not my_debts.empty else 0
+    pm=load(PAYMENTS_MADE,["date","shop_name","person_name","person_phone","reason","amount","payment_method","cheque_number","transaction_id"]);mypm=pm[pm["shop_name"]==my] if not pm.empty else pm
+    tpm=pd.to_numeric(mypm["amount"],errors="coerce").sum() if not mypm.empty else 0
+    c1,c2,c3,c4=st.columns(4);c1.metric("Total Sales GHc",f"{tsales:,.2f}");c2.metric("Total Expenses GHc",f"{texp:,.2f}");c3.metric("Debtors Owe GHc",f"{tdebt:,.2f}");c4.metric("Payments Made GHc",f"{tpm:,.2f}")
+    st.metric("Net (Sales - Expenses - Payments Made) GHc",f"{tsales-texp-tpm:,.2f}")
+    st.subheader("Sales Transactions");st.dataframe(my_sales,use_container_width=True)
+    st.subheader("Expense Transactions");st.dataframe(my_exp,use_container_width=True)
+    st.subheader("Debtor Transactions");st.dataframe(my_debts,use_container_width=True)
+    st.subheader("Payments Made Transactions");st.dataframe(mypm,use_container_width=True)
 elif menu=="Customers":
     st.header("Customers / Debtors List");st.dataframe(my_debts,use_container_width=True)
 elif menu=="Payment Proof / Renew":
