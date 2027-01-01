@@ -38,7 +38,7 @@ products=load(PRODUCTS,["shop_name","product_name","cost_price","selling_price",
 sales=load(SALES,["date","shop_name","product_name","quantity","amount","payment_type","customer_name"])
 debts=load(DEBTS,["date","shop_name","customer_name","customer_phone","product_name","amount_owed","amount_paid","balance"])
 expenses=load(EXPENSES,["date","shop_name","expense_name","amount"])
-st.title("🛒 EDWA APP Version 2.4");st.subheader("Shop Record Book for Ghana");st.write("No book. Know your sales, stock and debtors.");st.divider()
+st.title("🛒 EDWA APP Version 2.5");st.subheader("Shop Record Book for Ghana");st.write("No book. Know your sales, stock and debtors.");st.divider()
 if "admin_logged" not in st.session_state: st.session_state.admin_logged=False
 if "tries" not in st.session_state: st.session_state.tries=0
 if st.query_params.get("admin")=="1":
@@ -54,6 +54,13 @@ if st.query_params.get("admin")=="1":
             else: st.error("Wrong password")
     else:
         st.success("Welcome Admin")
+        amenu=st.selectbox("☰ Admin Menu - Choose Option",["Admin Dashboard","Shops","Statistics","Broadcast Message","Messages / Feedback","Payment Proofs","Reports / Backup"],key="admin_menu")
+        st.header(amenu)
+        c1,c2,c3,c4=st.columns(4);c1.metric("Total Shops",len(shops));c2.metric("Products",len(products));c3.metric("Sales Records",len(sales));c4.metric("Debtors",len(debts))
+        st.subheader("Recent Sales (All Shops)");st.dataframe(sales.tail(20),use_container_width=True)
+        st.subheader("Recent Products (All Shops)");st.dataframe(products.tail(20),use_container_width=True)
+        st.subheader("Debtors (All Shops)");st.dataframe(debts.tail(20),use_container_width=True)
+        st.subheader("Expenses (All Shops)");st.dataframe(expenses.tail(20),use_container_width=True)
         if st.button("Logout",key="admin_out"): st.session_state.admin_logged=False;st.rerun()
         st.dataframe(shops.drop(columns=["owner_password","recovery_code"]),use_container_width=True)
         if not shops.empty:
