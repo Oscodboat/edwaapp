@@ -1,15 +1,34 @@
-import streamlit as st, pandas as pd, os, hashlib, secrets, string
+import streamlit as st, pandas as pd, os, hashlib, secrets, string, io
 from datetime import date, timedelta, datetime
 st.set_page_config(page_title="Edwa App",page_icon="🛒",layout="wide")
-SHOPS="shops.csv";PRODUCTS="products.csv";SALES="sales.csv";DEBTS="debts.csv";EXPENSES="expenses.csv";AUDIT="audit.csv"
+SHOPS="shops.csv";PRODUCTS="products.csv";SALES="sales.csv";DEBTS="debts.csv";EXPENSES="expenses.csv";AUDIT="audit.csv";FEEDBACK="feedback.csv";PROOF="payment_proofs.csv";BROADCAST="broadcast.csv"
+SUPA=None
+try:
+    from supabase import create_client
+    if "SUPABASE_URL" in st.secrets and "SUPABASE_KEY" in st.secrets: SUPA=create_client(st.secrets["SUPABASE_URL"],st.secrets["SUPABASE_KEY"])
+except Exception: SUPA=None
 def load(f,cols):
+    if SUPA:
+        try:
+            r=SUPA.table("edwa_data").select("*").eq("name",f).execute().data
+            if r and r[0].get("data"):
+                df=pd.read_csv(io.StringIO(r[0]["data"]),dtype=str).fillna("")
+                for c in cols:
+                    if c not in df.columns: df[c]=""
+                return df[cols]
+            return pd.DataFrame(columns=cols)
+        except Exception: pass
     if os.path.exists(f):
         df=pd.read_csv(f,dtype=str).fillna("")
         for c in cols:
             if c not in df.columns: df[c]=""
         return df[cols]
     return pd.DataFrame(columns=cols)
-def save(df,f): df.to_csv(f,index=False)
+def save(df,f):
+    if SUPA:
+        try: SUPA.table("edwa_data").upsert({"name":f,"data":df.to_csv(index=False)}).execute();return True
+        except Exception as e: st.error(f"Supabase save failed: {e}");return False
+    df.to_csv(f,index=False);return True
 def hp(p,phone): return hashlib.sha256((phone.strip()+"|"+p).encode()).hexdigest()
 def strong(p): return len(p)>=8 and any(c.isalpha() for c in p) and any(c.isdigit() for c in p)
 def audit(s,a,d):
@@ -19,7 +38,7 @@ products=load(PRODUCTS,["shop_name","product_name","cost_price","selling_price",
 sales=load(SALES,["date","shop_name","product_name","quantity","amount","payment_type","customer_name"])
 debts=load(DEBTS,["date","shop_name","customer_name","customer_phone","product_name","amount_owed","amount_paid","balance"])
 expenses=load(EXPENSES,["date","shop_name","expense_name","amount"])
-st.title("🛒 EDWA APP");st.subheader("Shop Record Book for Ghana");st.write("No book. Know your sales, stock and debtors.");st.divider()
+st.title("🛒 EDWA APP Version 2.3");st.subheader("Shop Record Book for Ghana");st.write("No book. Know your sales, stock and debtors.");st.divider()
 if "admin_logged" not in st.session_state: st.session_state.admin_logged=False
 if "tries" not in st.session_state: st.session_state.tries=0
 if st.query_params.get("admin")=="1":
@@ -27,7 +46,11 @@ if st.query_params.get("admin")=="1":
     if not st.session_state.admin_logged:
         ap=st.text_input("Enter Admin Password",type="password",key="admin_pass")
         if st.button("Login",key="admin_btn"):
-            if ap=="edwa2026": st.session_state.admin_logged=True;st.rerun()
+            admin_pw="edwa2026"
+            try:
+                if "ADMIN_PASSWORD" in st.secrets: admin_pw=str(st.secrets["ADMIN_PASSWORD"])
+            except Exception: pass
+            if ap==admin_pw: st.session_state.admin_logged=True;st.rerun()
             else: st.error("Wrong password")
     else:
         st.success("Welcome Admin")
@@ -42,6 +65,16 @@ if st.query_params.get("admin")=="1":
                 if not strong(npw): st.error("Use 8+ letters and numbers, e.g. Edwa2026")
                 else:
                     ph=shops.loc[shops["shop_name"]==s,"owner_phone"].iloc[0];shops.loc[shops["shop_name"]==s,"owner_password"]=hp(npw,ph);save(shops,SHOPS);st.success("Password reset")
+        st.header("Admin Statistics");c1,c2,c3=st.columns(3);c1.metric("Total Shops",len(shops));c2.metric("Total Products",len(products));c3.metric("Total Sales Records",len(sales));st.caption(f"Supabase connected: {SUPA is not None}")
+        q=st.text_input("Search Shop / Owner / Phone",key="admin_search")
+        if q: st.dataframe(shops[shops.apply(lambda r:q.lower() in " ".join(r.astype(str)).lower(),axis=1)].drop(columns=["owner_password","recovery_code"],errors="ignore"),use_container_width=True)
+        st.header("Broadcast Message to All Shops");bmsg=st.text_area("Announcement",key="b_msg")
+        if st.button("Send Broadcast",key="b_btn"):
+            df=load(BROADCAST,["date","message"]);df=pd.concat([df,pd.DataFrame([{"date":str(date.today()),"message":bmsg}])],ignore_index=True);save(df,BROADCAST);st.success("Broadcast sent")
+        st.header("Messages / Feedback");fdf=load(FEEDBACK,["date","shop_name","category","message"]);
+        if not fdf.empty: st.dataframe(fdf.tail(100),use_container_width=True)
+        st.header("Payment Proofs");pdf_=load(PROOF,["date","shop_name","amount","txn","phone"]);
+        if not pdf_.empty: st.dataframe(pdf_.tail(100),use_container_width=True)
         for label,df,fn in [("Shops",shops,"shops.csv"),("Products",products,"products.csv"),("Sales",sales,"sales.csv"),("Debts",debts,"debts.csv")]:
             if not df.empty: st.download_button(f"Download {label} Backup",df.to_csv(index=False).encode(),fn,"text/csv",key=f"bk_{label}")
     st.stop()
@@ -79,16 +112,20 @@ try:
 except SystemExit: raise
 except: pass
 my_products=products[products["shop_name"]==my];my_sales=sales[sales["shop_name"]==my];my_debts=debts[debts["shop_name"]==my];my_exp=expenses[expenses["shop_name"]==my]
-menu=st.sidebar.selectbox("Menu",["Home / Dashboard","Add Product / Stock","Record Sale","Credit / Debtors","Record Expense","Low Stock","Download Reports","Change Password"],key="menu")
+menu=st.selectbox("☰ Menu - Choose Option",["Home / Dashboard","Search Product","Add Product / Stock","Record Sale","Credit / Debtors","Record Expense","Profit Report","Customers","Low Stock","Payment Proof / Renew","Send Message to Admin","Download Reports","Change Password"],key="menu")
 st.sidebar.info("Pay MoMo: 024 696 3816\nWhatsApp: +233246963816")
+bdf=load(BROADCAST,["date","message"])
+if not bdf.empty: st.info("📢 Admin Announcement: "+str(bdf.iloc[-1]["message"]))
 if menu=="Home / Dashboard":
     st.header(f"Dashboard - {my}");today_sales=my_sales[my_sales["date"]==str(date.today())]
     ts=pd.to_numeric(today_sales["amount"],errors="coerce").sum() if not today_sales.empty else 0
     total=pd.to_numeric(my_sales["amount"],errors="coerce").sum() if not my_sales.empty else 0
     debt_total=pd.to_numeric(my_debts["balance"],errors="coerce").sum() if not my_debts.empty else 0
     exp_total=pd.to_numeric(my_exp["amount"],errors="coerce").sum() if not my_exp.empty else 0
-    c1,c2,c3,c4=st.columns(4);c1.metric("Today Sales GHc",f"{ts:,.2f}");c2.metric("Total Sales GHc",f"{total:,.2f}");c3.metric("Debtors Owe GHc",f"{debt_total:,.2f}");c4.metric("Expenses GHc",f"{exp_total:,.2f}")
-    st.subheader("Recent Sales");st.dataframe(my_sales.tail(10),use_container_width=True) if not my_sales.empty else st.write("No sale yet.")
+    c1,c2,c3,c4=st.columns(4);c1.metric("Today Sales GHc",f"{ts:,.2f}");c2.metric("Total Sales GHc",f"{total:,.2f}");c3.metric("Debtors Owe GHc",f"{debt_total:,.2f}");c4.metric("Expenses GHc",f"{exp_total:,.2f}");st.metric("Stock Value GHc",f"{(pd.to_numeric(my_products.get('selling_price',[]),errors='coerce').fillna(0)*pd.to_numeric(my_products.get('quantity',[]),errors='coerce').fillna(0)).sum():,.2f}");st.metric("Estimated Profit GHc",f"{total-exp_total:,.2f}")
+    st.subheader("Recent Sales")
+    if not my_sales.empty: st.dataframe(my_sales.tail(10),use_container_width=True)
+    else: st.write("No sale yet.")
 elif menu=="Add Product / Stock":
     st.header("Add Product / Stock");pn=st.text_input("Product Name e.g. Milo 400g",key="prod_name");cost=st.number_input("Cost Price GHc",min_value=0.0,step=1.0,key="prod_cost");sell=st.number_input("Selling Price GHc",min_value=0.0,step=1.0,key="prod_sell");qty=st.number_input("Quantity in Stock",min_value=0,step=1,key="prod_qty")
     if st.button("Save Product",key="prod_btn"):
@@ -149,6 +186,22 @@ elif menu=="Low Stock":
         if low.empty: st.success("Stock is fine. Nothing low.")
         else: st.warning("These are finishing (5 or less):");st.dataframe(low,use_container_width=True)
         st.subheader("All Stock");st.dataframe(my_products,use_container_width=True)
+elif menu=="Search Product":
+    st.header("Search Product");q=st.text_input("Type product name",key="search_q")
+    res=my_products[my_products["product_name"].str.contains(q,case=False,na=False)] if q else my_products
+    st.dataframe(res,use_container_width=True)
+elif menu=="Profit Report":
+    st.header("Profit Report");st.metric("Total Sales GHc",f"{pd.to_numeric(my_sales['amount'],errors='coerce').sum():,.2f}");st.metric("Total Expenses GHc",f"{pd.to_numeric(my_exp['amount'],errors='coerce').sum():,.2f}");st.metric("Profit GHc",f"{pd.to_numeric(my_sales['amount'],errors='coerce').sum()-pd.to_numeric(my_exp['amount'],errors='coerce').sum():,.2f}");st.dataframe(my_sales,use_container_width=True)
+elif menu=="Customers":
+    st.header("Customers / Debtors List");st.dataframe(my_debts,use_container_width=True)
+elif menu=="Payment Proof / Renew":
+    st.header("Payment Proof / Renew EDWA");st.write("Pay MoMo 024 696 3816, submit transaction ID.");txn=st.text_input("MoMo Transaction ID",key="proof_txn");amt=st.number_input("Amount Paid GHc",min_value=1.0,step=1.0,key="proof_amt");ph=st.text_input("Phone Used to Pay",key="proof_phone")
+    if st.button("Submit Payment Proof",key="proof_btn"):
+        df=load(PROOF,["date","shop_name","amount","txn","phone"]);df=pd.concat([df,pd.DataFrame([{"date":str(date.today()),"shop_name":my,"amount":amt,"txn":txn,"phone":ph}])],ignore_index=True);save(df,PROOF);st.success("Payment proof submitted.")
+elif menu=="Send Message to Admin":
+    st.header("Send Message to Admin");cat=st.selectbox("Category",["Suggestion","Problem","Payment / Renewal","Other"],key="msg_cat");msg=st.text_area("Message",key="msg_text")
+    if st.button("Send Message",key="msg_btn"):
+        df=load(FEEDBACK,["date","shop_name","category","message"]);df=pd.concat([df,pd.DataFrame([{"date":str(date.today()),"shop_name":my,"category":cat,"message":msg}])],ignore_index=True);save(df,FEEDBACK);st.success("Message sent to admin.")
 elif menu=="Download Reports":
     st.header("Download Reports")
     for label,df,fn in [("Sales",my_sales,"edwa_sales.csv"),("Products",my_products,"edwa_products.csv"),("Debtors",my_debts,"edwa_debtors.csv"),("Expenses",my_exp,"edwa_expenses.csv")]:
