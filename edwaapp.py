@@ -30,7 +30,7 @@ def save(df,f):
         except Exception as e: st.error(f"Supabase save failed: {e}");return False
     df.to_csv(f,index=False);return True
 def hp(p,phone): return hashlib.sha256((phone.strip()+"|"+p).encode()).hexdigest()
-def strong(p): return len(p)>=8 and any(c.isalpha() for c in p) and any(c.isdigit() for c in p)
+def strong(p): return len(p)>=8 and any(c.isupper() for c in p) and any(c.islower() for c in p) and any(c.isdigit() for c in p) and any(not c.isalnum() for c in p)
 def audit(s,a,d):
     df=load(AUDIT,["datetime","shop_name","action","details"]);df=pd.concat([df,pd.DataFrame([{"datetime":str(datetime.now()),"shop_name":s,"action":a,"details":d}])],ignore_index=True);save(df,AUDIT)
 shops=load(SHOPS,["shop_name","owner_name","owner_phone","owner_password","recovery_code","expiry_date"])
@@ -38,7 +38,7 @@ products=load(PRODUCTS,["shop_name","product_name","cost_price","selling_price",
 sales=load(SALES,["date","shop_name","product_name","quantity","amount","payment_type","customer_name"])
 debts=load(DEBTS,["date","shop_name","customer_name","customer_phone","product_name","amount_owed","amount_paid","balance"])
 expenses=load(EXPENSES,["date","shop_name","expense_name","amount"])
-st.title("🛒 EDWA APP Version 3.4");st.subheader("Shop Record Book for Ghana");st.write("No book. Know your sales, stock and debtors.");st.divider()
+st.title("🛒 EDWA APP Version 3.7");st.subheader("Shop Record Book for Ghana");st.write("No book. Know your sales, stock and debtors.");st.divider()
 if "admin_logged" not in st.session_state: st.session_state.admin_logged=False
 if "tries" not in st.session_state: st.session_state.tries=0
 if st.session_state.get("admin_logged"):
@@ -46,7 +46,7 @@ if st.session_state.get("admin_logged"):
     if not st.session_state.admin_logged:
         ap=st.text_input("Enter Admin Password",type="password",key="admin_pass")
         if st.button("Login",key="admin_btn"):
-            admin_pw="edwa2026"
+            admin_pw="CHANGE_ME_IN_SECRETS_2026@"
             try:
                 if "ADMIN_PASSWORD" in st.secrets: admin_pw=str(st.secrets["ADMIN_PASSWORD"])
             except Exception: pass
@@ -72,7 +72,7 @@ if st.session_state.get("admin_logged"):
                 ex=str(date.today()+timedelta(days=30));shops.loc[shops["shop_name"]==s,"expiry_date"]=ex;save(shops,SHOPS);audit(s,"Admin Activate",ex);st.success(f"{s} activated until {ex}")
             npw=st.text_input("New Owner Password",type="password",key="admin_new")
             if st.button("Reset Password",key="admin_reset"):
-                if not strong(npw): st.error("Use 8+ letters and numbers, e.g. Edwa2026")
+                if not strong(npw): st.error("Use 8+ characters: big letter, small letter, number and sign, e.g. Edwa2026@")
                 else:
                     ph=shops.loc[shops["shop_name"]==s,"owner_phone"].iloc[0];shops.loc[shops["shop_name"]==s,"owner_password"]=hp(npw,ph);save(shops,SHOPS);st.success("Password reset")
         st.header("Admin Statistics");c1,c2,c3=st.columns(3);c1.metric("Total Shops",len(shops));c2.metric("Total Products",len(products));c3.metric("Total Sales Records",len(sales));st.caption(f"Supabase connected: {SUPA is not None}")
@@ -103,26 +103,26 @@ if st.session_state.logged_shop=="":
         st.info("Forgot password? WhatsApp admin +233246963816 for reset. Admin can reset in Admin Panel.")
     with tab2:
         st.header("Create Your Shop");sn=st.text_input("Shop Name e.g. Ama Provision Shop",key="create_shop");on=st.text_input("Owner Name",key="create_owner");op=st.text_input("Owner Phone Number",key="create_phone")
-        pw=st.text_input("Create Password (8+ letters and numbers, e.g. Edwa2026)",type="password",key="create_pass");cp=st.text_input("Confirm Password",type="password",key="create_confirm")
-        if st.button("Create Shop - Start 3 Days Free Trial",key="create_btn"):
+        pw=st.text_input("Create Password (8+ characters: big letter, small letter, number and sign, e.g. Edwa2026@)",type="password",key="create_pass");cp=st.text_input("Confirm Password",type="password",key="create_confirm")
+        if st.button("Create Shop - Start 1 Month Free Trial",key="create_btn"):
             if "" in [sn,on,op,pw]: st.error("Fill all boxes")
-            elif not strong(pw): st.error("Password too weak. Example Edwa2026")
+            elif not strong(pw): st.error("Password too weak. Example Edwa2026@")
             elif pw!=cp: st.error("Passwords do not match")
             elif sn in shops["shop_name"].tolist(): st.error("Shop name already exists")
             elif op in shops["owner_phone"].tolist(): st.error("Phone already used")
             else:
-                shops=pd.concat([shops,pd.DataFrame([{"shop_name":sn,"owner_name":on,"owner_phone":op,"owner_password":hp(pw,op),"recovery_code":"","expiry_date":ex}])],ignore_index=True);save(shops,SHOPS);audit(sn,"Create Shop",op)
+                ex=str(date.today()+timedelta(days=30));shops=pd.concat([shops,pd.DataFrame([{"shop_name":sn,"owner_name":on,"owner_phone":op,"owner_password":hp(pw,op),"recovery_code":"","expiry_date":ex}])],ignore_index=True);save(shops,SHOPS);audit(sn,"Create Shop",op)
                 st.success(f"Shop created. Trial ends {ex}. Go to Shop Login.")
     with tab3:
         st.header("Admin Login");ap2=st.text_input("Admin Password",type="password",key="admin_tab_pass")
         if st.button("Login as Admin",key="admin_tab_btn"):
-            admin_pw="edwa2026"
+            admin_pw="CHANGE_ME_IN_SECRETS_2026@"
             try:
                 if "ADMIN_PASSWORD" in st.secrets: admin_pw=str(st.secrets["ADMIN_PASSWORD"])
             except Exception: pass
             if ap2==admin_pw: st.session_state.admin_logged=True;st.rerun()
             else: st.error("Wrong admin password")
-    st.sidebar.info("Free Trial: 3 Days\nAfter trial: GHc 50 / month\nPay MoMo: 024 696 3816\nWhatsApp: +233246963816");st.stop()
+    st.sidebar.info("Free Trial: 1 Month\nAfter trial: GHc 50 / month\nPay MoMo: 024 696 3816\nWhatsApp: +233246963816");st.stop()
 my=st.session_state.logged_shop;row=shops[shops["shop_name"]==my].iloc[0]
 st.sidebar.success(f"Shop: {my}");st.sidebar.write(f"Owner: {row['owner_name']}");st.sidebar.write(f"Expiry: {row['expiry_date']}")
 if st.sidebar.button("Logout",key="out_btn"): st.session_state.logged_shop="";st.rerun()
@@ -346,10 +346,10 @@ elif menu=="Download Reports":
     for label,df,fn in [("Sales",my_sales,"edwa_sales.csv"),("Products",my_products,"edwa_products.csv"),("Debtors",my_debts,"edwa_debtors.csv"),("Expenses",my_exp,"edwa_expenses.csv")]:
         if not df.empty: st.download_button(f"Download {label}",df.to_csv(index=False).encode(),fn,"text/csv",key=f"dl_{label}")
 elif menu=="Change Password":
-    st.header("Change My Password");old=st.text_input("Old Password",type="password",key="ch_old");new=st.text_input("New Password (8+ letters and numbers)",type="password",key="ch_new");con=st.text_input("Confirm New Password",type="password",key="ch_con")
+    st.header("Change My Password");old=st.text_input("Old Password",type="password",key="ch_old");new=st.text_input("New Password (8+ characters: big letter, small letter, number and sign)",type="password",key="ch_new");con=st.text_input("Confirm New Password",type="password",key="ch_con")
     if st.button("Change Password",key="ch_btn"):
         ph=row["owner_phone"]
         if row["owner_password"]!=hp(old,ph): st.error("Old password wrong")
-        elif not strong(new): st.error("Too weak. Example Edwa2026")
+        elif not strong(new): st.error("Too weak. Example Edwa2026@")
         elif new!=con: st.error("Passwords do not match")
         else: shops.loc[shops["shop_name"]==my,"owner_password"]=hp(new,ph);save(shops,SHOPS);st.success("Password changed")
